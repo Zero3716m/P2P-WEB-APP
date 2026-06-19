@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Homepage</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+      }
+
+      .page-container {
+        display: flex;
+        min-height: calc(100vh - 56px);
+      }
+
+      .left-panel {
+        width: 28%;
+        background: #f4f4f4;
+        padding: 20px;
+        box-sizing: border-box;
+        overflow-y: auto;
+      }
+
+      .right-panel {
+        flex: 1;
+        background: white;
+        padding: 20px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      #messagesList {
+        flex: 1;
+        overflow-y: auto;
+        margin-bottom: 16px;
+      }
+
+      #messageFormContainer {
+        margin-top: auto;
+      }
+
+      .list-group-item.active {
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+        color: white;
+      }
+
+      .message-item {
+        padding: 12px;
+        margin-bottom: 10px;
+        border-radius: 8px;
+        background: #f1f3f5;
+      }
+
+      .message-item .sender {
+        font-weight: 600;
+      }
+
+      .message-item .time {
+        color: #6c757d;
+        font-size: 0.85rem;
+      }
+
+      #loginPrompt {
+        padding: 40px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="navbar navbar-expand-lg bg-body-tertiary">
+      <div class="container-fluid">
+        <a class="navbar-brand" href="/login.html">ThisApp <span id="navbarUserId" style="font-size:0.9rem;color:#6c757d;margin-left:0.5rem;"></span></a>
+        <button
+          class="navbar-toggler"
+          type="button"
+          data-bs-toggle="collapse"
+          data-bs-target="#navbarSupportedContent"
+          aria-controls="navbarSupportedContent"
+          aria-expanded="false"
+          aria-label="Toggle navigation"
+        >
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarSupportedContent">
+          <form id="searchForm" class="d-flex ms-auto" role="search">
+            <input id="searchInput" class="form-control me-2" type="search" placeholder="Search contacts or messages" aria-label="Search" />
+            <button class="btn btn-outline-success" type="submit">Search</button>
+          </form>
+        </div>
+      </div>
+    </nav>
+
+    <div id="loginPrompt" style="display:none;">
+      <h2>Please login</h2>
+      <p><a href="/login.html">Go to login page</a></p>
+    </div>
+
+    <div id="mainPage" class="page-container" style="display:none;">
+      <aside class="left-panel">
+        <h4 id="userHeader">Contacts</h4>
+        <form id="addContactForm" class="mb-3">
+          <div class="input-group">
+            <input id="newContactId" type="text" class="form-control" placeholder="Add contact by ID" aria-label="Contact ID" required />
+            <button class="btn btn-primary" type="submit">Add</button>
+          </div>
+          <div id="addContactFeedback" class="form-text text-danger"></div>
+        </form>
+        <div id="contactsList" class="list-group"></div>
+      </aside>
+      <main class="right-panel">
+        <div id="chatHeader">
+          <h4>Chat</h4>
+          <p id="chatSubtext">Choose a contact to view messages.</p>
+        </div>
+        <div id="messagesList"></div>
+        <div id="messageFormContainer"></div>
+      </main>
+    </div>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const userId = params.get('user_id');
+      const initialContactId = params.get('contact_id');
+      let contacts = [];
+      let messages = [];
+      let activeContactId = initialContactId;
+      let activeContact = null;
+
+      const loginPrompt = document.getElementById('loginPrompt');
+      const mainPage = document.getElementById('mainPage');
+      const contactsList = document.getElementById('contactsList');
+      const userHeader = document.getElementById('userHeader');
+      const navbarUserId = document.getElementById('navbarUserId');
+      const chatSubtext = document.getElementById('chatSubtext');
+      const messagesList = document.getElementById('messagesList');
+      const messageFormContainer = document.getElementById('messageFormContainer');
+      const searchForm = document.getElementById('searchForm');
+      const searchInput = document.getElementById('searchInput');
+      const addContactForm = document.getElementById('addContactForm');
+      const newContactId = document.getElementById('newContactId');
+      const addContactFeedback = document.getElementById('addContactFeedback');
+
+      function renderContacts(filterText = '') {
+        const filtered = contacts.filter((contact) => {
+          const text = `${contact.name || ''} ${contact.email || ''}`.toLowerCase();
+          return text.includes(filterText.toLowerCase());
+        });
+
+        if (filtered.length === 0) {
+          contactsList.innerHTML = '<p>No contacts found.</p>';
+          return;
+        }
+
+        contactsList.innerHTML = filtered
+          .map((contact) => {
+            const activeClass = String(contact.id) === String(activeContactId) ? ' active' : '';
+            return `
+              <div class="d-flex align-items-start mb-1">
+                <a href="/homepage.html?user_id=${userId}&contact_id=${contact.id}" class="list-group-item list-group-item-action flex-grow-1${activeClass}">
+                  ${contact.name || contact.email}
+                </a>
+                <button class="btn btn-sm btn-danger ms-2" data-contact-id="${contact.id}" type="button">Delete</button>
+              </div>
+            `;
+          })
+          .join('');
+
+        contactsList.querySelectorAll('button[data-contact-id]').forEach((button) => {
+          button.addEventListener('click', () => deleteContact(button.dataset.contactId));
+        });
+      }
+
+      function renderMessages(filterText = '') {
+        if (!activeContactId) {
+          messagesList.innerHTML = '<p>Select a contact to view messages.</p>';
+          messageFormContainer.innerHTML = '';
+          chatSubtext.textContent = 'Choose a contact to view messages.';
+          return;
+        }
+
+        const filteredMessages = messages.filter((msg) => msg.message.toLowerCase().includes(filterText.toLowerCase()));
+        if (filteredMessages.length === 0) {
+          messagesList.innerHTML = '<p>No messages match your search.</p>';
+        } else {
+          messagesList.innerHTML = filteredMessages
+            .map((msg) => `
+              <div class="message-item">
+                <div class="sender">${msg.sender_name}</div>
+                <div class="time">${msg.sent_at}</div>
+                <div class="text">${msg.message}</div>
+              </div>
+            `)
+            .join('');
+        }
+
+        if (activeContact) {
+          chatSubtext.textContent = `Chat with ${activeContact.name || activeContact.email}`;
+          messageFormContainer.innerHTML = `
+            <form action="/send-message" method="POST">
+              <input type="hidden" name="sender_id" value="${userId}" />
+              <input type="hidden" name="receiver_id" value="${activeContactId}" />
+              <div class="mb-3">
+                <label for="messageText" class="form-label">Message to ${activeContact.name || activeContact.email}</label>
+                <textarea id="messageText" class="form-control" name="message" rows="2" style="resize: vertical; min-height: calc(2.5rem + 0.75rem); max-height: calc(2.5rem + 0.75rem);"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Send</button>
+            </form>
+          `;
+        }
+      }
+
+      function loadMessages(contactId, filterText = '') {
+        if (!contactId) {
+          renderMessages(filterText);
+          return;
+        }
+
+        fetch(`/messages?sender_id=${encodeURIComponent(userId)}&receiver_id=${encodeURIComponent(contactId)}`)
+          .then((res) => res.json())
+          .then((data) => {
+            messages = data.messages || [];
+            activeContact = contacts.find((c) => String(c.id) === String(contactId));
+            activeContactId = contactId;
+            renderContacts(searchInput.value.trim());
+            renderMessages(filterText);
+          })
+          .catch(() => {
+            messagesList.innerHTML = '<p>Failed to load messages.</p>';
+          });
+      }
+
+      function loadUserData() {
+        fetch(`/user-data?user_id=${encodeURIComponent(userId)}`)
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.error) {
+              loginPrompt.style.display = 'block';
+              loginPrompt.innerHTML = `<h2>${data.error}</h2><p><a href="/login.html">Go to login page</a></p>`;
+              return;
+            }
+            loginPrompt.style.display = 'none';
+            mainPage.style.display = 'flex';
+            userHeader.textContent = `${data.user.name || data.user.email}'s Contacts`;
+            navbarUserId.textContent = `ID: ${userId}`;
+            contacts = data.contacts;
+            renderContacts(searchInput.value.trim());
+            if (activeContactId) {
+              loadMessages(activeContactId, searchInput.value.trim());
+            }
+          })
+          .catch(() => {
+            loginPrompt.style.display = 'block';
+            loginPrompt.innerHTML = '<h2>Unable to load homepage</h2><p><a href="/login.html">Go to login page</a></p>';
+          });
+      }
+
+      function deleteContact(contactId) {
+        fetch('/delete-contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `user_id=${encodeURIComponent(userId)}&contact_id=${encodeURIComponent(contactId)}`
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.success) {
+              contacts = contacts.filter((c) => String(c.id) !== String(contactId));
+              if (String(activeContactId) === String(contactId)) {
+                activeContactId = null;
+                activeContact = null;
+                messages = [];
+                messagesList.innerHTML = '<p>Select a contact to view messages.</p>';
+                chatSubtext.textContent = 'Choose a contact to view messages.';
+                messageFormContainer.innerHTML = '';
+              }
+              renderContacts(searchInput.value.trim());
+            }
+          });
+      }
+
+      addContactForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        addContactFeedback.textContent = '';
+        const contactIdValue = newContactId.value.trim();
+        if (!contactIdValue) {
+          addContactFeedback.textContent = 'Enter a contact ID to add.';
+          return;
+        
+        }
+
+        fetch('/add-contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `user_id=${encodeURIComponent(userId)}&contact_id=${encodeURIComponent(contactIdValue)}`
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.error) {
+              addContactFeedback.textContent = data.error;
+              return;
+            }
+            newContactId.value = '';
+            loadUserData();
+          })
+          .catch(() => {
+            addContactFeedback.textContent = 'Unable to add contact.';
+          });
+      });
+
+      searchForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const query = searchInput.value.trim();
+        renderContacts(query);
+        renderMessages(query);
+      });
+
+      if (!userId) {
+        loginPrompt.style.display = 'block';
+        mainPage.style.display = 'none';
+      } else {
+        loadUserData();
+      }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

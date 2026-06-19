@@ -1,0 +1,14 @@
+{
+  "name": "p2p-web-app",
+  "version": "1.0.0",
+  "description": "web app for p2p chatting and sharing",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "author": "Anurag",
+  "license": "ISC",
+  "dependencies": {
+    "mysql2": "^3.22.5"
+  }
+}
